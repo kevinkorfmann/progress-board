@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Map</title>
 <style>body{margin:0;background:#fbfaf6;color:#000;font-family:Avenir,"Avenir Next","Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:300;font-size:16px}main{max-width:340px;margin:22vh auto;padding:0 20px}input,button{font:inherit;font-weight:300;border:0.5px solid #000;background:#fff;padding:8px 10px;width:100%;box-sizing:border-box;margin-top:10px;border-radius:0}button{cursor:pointer}</style></head>
 <body><main><div>Passcode</div><form id="f"><input id="p" type="password" autofocus autocomplete="current-password"><button>open the map</button></form><div id="m" style="margin-top:10px"></div></main>
-<script>const SALT='apWqo5HvgGxZQz0jD6wvTA==',ITER=600000,RUN='aDI=',CHECK='SVFHsHBCT80sWXlE0y2ZJmn/OxCxNqFqO84muLlA';const b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),msg=t=>document.getElementById('m').textContent=t;
+<script>let FAIL=0;const SALT='apWqo5HvgGxZQz0jD6wvTA==',ITER=600000,RUN='aDI=',CHECK='SVFHsHBCT80sWXlE0y2ZJmn/OxCxNqFqO84muLlA';const b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),msg=t=>document.getElementById('m').textContent=t;
 const put=(key,hk)=>new Promise((res,rej)=>{const r=indexedDB.open('wc',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>{const t=r.result.transaction('k','readwrite');t.objectStore('k').put(key,'key');t.objectStore('k').put(hk,'hkey');t.oncomplete=()=>res();t.onerror=()=>rej(t.error)};r.onerror=()=>rej(r.error)});
 async function go(pw){if(!('serviceWorker' in navigator)){msg('This browser cannot open the map (no service worker; private browsing switches it off).');return}
  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
@@ -9,8 +9,10 @@ async function go(pw){if(!('serviceWorker' in navigator)){msg('This browser cann
  const key=await crypto.subtle.importKey('raw',bits.slice(0,32),'AES-GCM',false,['decrypt']),hk=await crypto.subtle.importKey('raw',bits.slice(32),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const c=b(CHECK);await crypto.subtle.decrypt({name:'AES-GCM',iv:c.subarray(0,12)},key,c.subarray(12));
  msg('opening…');await put(key,hk);try{sessionStorage.setItem('pc',pw)}catch(e){}
- const reg=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;(reg.active||navigator.serviceWorker.controller).postMessage('newkey');
- if(!navigator.serviceWorker.controller)await new Promise(r=>{navigator.serviceWorker.addEventListener('controllerchange',r,{once:true});setTimeout(r,1500)});
- location.href=atob(RUN)+'/index.html'+location.hash;}
-document.getElementById('f').onsubmit=e=>{e.preventDefault();msg('');go(document.getElementById('p').value).catch(()=>msg('That passcode does not open the map.'))};
-try{const s=sessionStorage.getItem('pc');if(s)go(s).catch(()=>{})}catch(e){}</script></body></html>
+ const reg=await navigator.serviceWorker.register('sw3.js',{updateViaCache:'none'});await navigator.serviceWorker.ready;
+ let ok=false,why='';for(let i=0;i<24&&!ok;i++){try{[reg.active,reg.waiting,reg.installing,navigator.serviceWorker.controller].forEach(w=>w&&w.postMessage('newkey'));
+   const r=await fetch('ping.txt?'+i,{cache:'no-store'});why='answer '+r.status;ok=r.ok&&(await r.text())==='ok'}catch(e){why=''+e}if(!ok)await new Promise(r=>setTimeout(r,500))}
+ if(!ok){FAIL=1;msg('The passcode is right, but this browser did not start the part that decrypts the map ('+why+'). Close this tab, open the address again in Safari or Chrome itself (not inside another app, not in private mode) and try once more.');return}
+ location.href=atob(RUN)+'/index.html'+location.hash.replace('#locked','');}
+document.getElementById('f').onsubmit=e=>{e.preventDefault();msg('');go(document.getElementById('p').value).catch(()=>{if(!FAIL)msg('That passcode does not open the map.')})};
+try{const s=sessionStorage.getItem('pc');if(s&&!location.search.includes('locked'))go(s).catch(()=>{});else if(location.search.includes('locked'))msg('Please enter the passcode again.')}catch(e){}</script></body></html>
